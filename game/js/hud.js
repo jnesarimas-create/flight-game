@@ -42,7 +42,7 @@
       g.fillText('ALTITUDE', 138, 112);
       // Top-right: heading compass + score.
       panel(W - 228, 16, 210, 108);
-      var deg = Math.round(((f.heading * 180 / Math.PI) % 360 + 360) % 360);
+      var deg = Math.round(((-f.heading * 180 / Math.PI) % 360 + 360) % 360);
       var dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
       g.fillStyle = '#ffd27a'; g.font = 'bold 30px Trebuchet MS, sans-serif';
       g.fillText(('00' + deg).slice(-3) + '° ' + dirs[Math.round(deg / 45) % 8], W - 212, 56);
@@ -52,7 +52,9 @@
       g.fillText('SCORE ' + st.score, W - 212, 112);
       // Bottom-left: artificial horizon + G.
       var cx = 120, cy = H - 110, R = 62;
+      // Artificial horizon: tilts with bank, shifts with pitch.
       g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip();
+      g.translate(cx, cy); g.rotate(-f.roll); g.translate(-cx, -cy);
       g.fillStyle = '#2d5a8a'; g.fillRect(cx - R, cy - R, R * 2, R * 2);
       g.fillStyle = '#8a5a2e';
       var dy = Math.max(-R, Math.min(R, f.pitch * R * 1.4));
@@ -61,7 +63,8 @@
       g.strokeStyle = '#ffd27a'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
       g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(cx - 26, cy); g.lineTo(cx + 26, cy); g.stroke();
       g.fillStyle = '#ffe9c9'; g.font = '14px Trebuchet MS, sans-serif';
-      g.fillText('G ' + f.peakG.toFixed(1), cx - 18, cy + R + 20);
+      // Live G (f.g); peak G is reported on the debrief card.
+      g.fillText('G ' + (f.g !== undefined ? f.g : f.peakG).toFixed(1) + '  PEAK ' + f.peakG.toFixed(1), cx - 52, cy + R + 20);
       if (f.stall) { g.fillStyle = '#ff5040'; g.font = 'bold 20px Trebuchet MS, sans-serif'; g.fillText('STALL — NOSE DOWN', cx - 70, cy - R - 12); }
       // Bottom-right: boost gauge + mode.
       panel(W - 228, H - 128, 210, 110);
@@ -78,8 +81,8 @@
         g.shadowColor = 'rgba(0,0,0,0.8)'; g.shadowBlur = 8;
         g.fillText(st.message, W / 2, 150); g.shadowBlur = 0; g.textAlign = 'left';
       }
-      // Skim bonus flash.
-      if (f.pos.y < CFG.SKIM_ALT + 2 && f.pos.y > 0.5) {
+      // Skim bonus flash (physics sets f.skimming: <= 12 m above open water).
+      if (f.skimming) {
         g.fillStyle = '#7dffd4'; g.font = 'bold 20px Trebuchet MS, sans-serif'; g.textAlign = 'center';
         g.fillText('WATER SKIM +' + Math.round(f.skimTime) + 's', W / 2, 190); g.textAlign = 'left';
       }
@@ -99,17 +102,22 @@
     }
     function drawDebrief(f, missions, mode, medal) {
       var W = canvas.width, H = canvas.height, st = missions.state;
+      // Clear first: without this the translucent scrim repaints at 60 fps
+      // and goes opaque within ~5 frames, blanking the 3D scene behind it.
+      g.clearRect(0, 0, W, H);
       g.fillStyle = 'rgba(10,6,20,0.72)'; g.fillRect(0, 0, W, H);
-      var w = 520, h = 380, x = (W - w) / 2, y = (H - h) / 2;
+      var w = 520, h = 420, x = (W - w) / 2, y = (H - h) / 2;
       panel(x, y, w, h);
       g.fillStyle = '#ffd27a'; g.font = 'bold 34px Trebuchet MS, sans-serif'; g.textAlign = 'center';
       g.fillText('FLIGHT DEBRIEF', W / 2, y + 52);
       g.fillStyle = '#ffe9c9'; g.font = '20px Trebuchet MS, sans-serif';
+      var acc = mode === 'slalom' ? Math.round(st.ringsHit / 12 * 100) + '%' : mode === 'drop' ? Math.round(st.dropsHit / 5 * 100) + '%' : '—';
       var rows = [
         ['Final score', '' + st.score],
         ['Medal', medal],
+        ['Accuracy', acc],
         [mode === 'slalom' ? 'Rings flown' : mode === 'drop' ? 'Supplies delivered' : 'Distance flown',
-         mode === 'slalom' ? st.ringsHit + ' / 12' : mode === 'drop' ? st.dropsHit + ' / 5' : Math.round(f.pos.length()) + ' m'],
+         mode === 'slalom' ? st.ringsHit + ' / 12' : mode === 'drop' ? st.dropsHit + ' / 5' : Math.round(f.distance) + ' m'],
         ['Best chain', 'x' + st.bestChain],
         ['Peak G', f.peakG.toFixed(1) + ' G'],
         ['Max airspeed', Math.round(f.maxSpeed * 3.6) + ' km/h'],
