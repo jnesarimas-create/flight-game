@@ -17,11 +17,12 @@
       score: 0, chain: 1, ringsHit: 0, dropsHit: 0, bestChain: 1,
       timeLeft: CFG.TIME_SLALOM, crates: 5, message: '', messageT: 0
     };
-    // Slalom: a winding path through the arches and islands.
+    // Slalom: a winding path through the arches and islands. Rings 2 and 9
+    // sit inside sea-arch openings (arch tops ~48 m, opening centre ~26 m).
     var path = [
-      [0, 120, 780], [-260, 140, 420], [-420, 110, 60], [-250, 150, -320],
+      [0, 120, 780], [-260, 140, 420], [-250, 26, -150], [-250, 150, -320],
       [120, 170, -620], [520, 150, -780], [820, 130, -420], [980, 120, -40],
-      [760, 150, 380], [420, 130, 700], [60, 140, 980], [-320, 160, 1080]
+      [760, 150, 380], [420, 26, 780], [60, 140, 980], [-320, 160, 1080]
     ];
     path.forEach(function (p, i) {
       var ring = ringMesh(i === 0 ? 0x7dff9a : 0xffb347);
@@ -45,10 +46,19 @@
       state.mode = mode;
       state.ringIndex = 0; state.chain = 1; state.score = 0;
       state.ringsHit = 0; state.dropsHit = 0; state.crates = 5;
+      state.bestChain = 1;
+      // Remove any crates still falling from the previous run.
+      state.drops.forEach(function (dr) { scene.remove(dr.mesh); });
+      state.drops.length = 0;
       state.timeLeft = mode === 'slalom' ? CFG.TIME_SLALOM : mode === 'drop' ? CFG.TIME_DROP : 9999;
       state.targets.forEach(function (t) { t.hit = false; t.mesh.material.color.setHex(0x7dff9a); });
       state.rings.forEach(function (r, i) { r.material.color.setHex(i === 0 ? 0x7dff9a : 0xffb347); r.visible = true; });
-      if (flight) { flight.pos.set(0, 120, 900); flight.heading = 0; flight.pitch = 0; flight.roll = 0; flight.speed = CFG.CRUISE_SPEED; }
+      if (flight) {
+        flight.pos.set(0, 120, 900); flight.heading = 0; flight.pitch = 0; flight.roll = 0; flight.speed = CFG.CRUISE_SPEED;
+        // Full flight-state reset so restarts never inherit the last run.
+        flight.boost = flight.boostMax; flight.stall = false; flight.skimTime = 0;
+        flight.peakG = 1; flight.g = 1; flight.maxSpeed = 0; flight.distance = 0; flight.skimming = false;
+      }
       state.message = mode === 'slalom' ? 'SLALOM — fly through the green ring!' : mode === 'drop' ? 'SUPPLY DROP — Space over a green target!' : 'FREE FLIGHT — explore the archipelago';
       state.messageT = 4;
     }
@@ -58,7 +68,11 @@
       var crate = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3),
         new THREE.MeshLambertMaterial({ color: 0x8a5a2a }));
       crate.position.copy(flight.pos); scene.add(crate);
-      state.drops.push({ mesh: crate, vy: 0 });
+      // Ballistic arc: the crate keeps ~70% of the aircraft's forward
+      // velocity, then gravity takes over.
+      var vx = -Math.sin(flight.heading) * Math.cos(flight.pitch) * flight.speed * 0.7;
+      var vz = -Math.cos(flight.heading) * Math.cos(flight.pitch) * flight.speed * 0.7;
+      state.drops.push({ mesh: crate, vy: 0, vx: vx, vz: vz });
       return true;
     }
     function update(dt, flight, fx) {
@@ -75,7 +89,9 @@
             state.score += pts; state.ringsHit++; state.chain = Math.min(5, state.chain + 1);
             state.bestChain = Math.max(state.bestChain, state.chain);
             if (fx) { fx.ring(); fx.burst(ring.position, 26, [1, 0.8, 0.3], 40); }
-            ring.material.color.setHex(0x7dff9a);
+            // Passed rings go dim green so they can never be confused
+            // with the next (bright green) ring.
+            ring.material.color.setHex(0x2e6b4f);
             state.ringIndex++;
             if (state.ringIndex >= state.rings.length) { state.message = 'COURSE COMPLETE!'; state.messageT = 5; return 'complete'; }
             state.rings[state.ringIndex].material.color.setHex(0x7dff9a);
@@ -87,6 +103,7 @@
         for (var i = state.drops.length - 1; i >= 0; i--) {
           var dr = state.drops[i];
           dr.vy += 22 * dt; dr.mesh.position.y -= dr.vy * dt;
+          dr.mesh.position.x += dr.vx * dt; dr.mesh.position.z += dr.vz * dt;
           var ground = world.heightAt(dr.mesh.position.x, dr.mesh.position.z);
           if (dr.mesh.position.y <= Math.max(2, ground) + 1.5) {
             var hit = null, best = 1e9;
