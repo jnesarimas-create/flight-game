@@ -59,11 +59,37 @@
   function saveBest(v) { try { window.localStorage.setItem('solstice-wing-best', String(v)); } catch (e) {} }
   function announce(m) { statusEl.textContent = m; }
 
+  // Atmosphere presets re-light the whole scene: fog, sky gradient, sun
+  // disc + direction, hemisphere/directional light levels and colours,
+  // and the ocean tint and sun-path colour — not just the fog.
   function applyPreset(name) {
     if (!scene.fog) return;
     var p = CFG.PRESETS[name];
     scene.fog.color.setHex(p.fog);
     scene.fog.near = 900; scene.fog.far = 4800;
+    var dir = new THREE.Vector3(p.sun[0], p.sun[1], p.sun[2]).normalize();
+    if (world.hemi) world.hemi.intensity = p.amb;
+    if (world.dirL) {
+      world.dirL.intensity = p.sunI;
+      world.dirL.color.setHex(p.dirHex);
+      world.dirL.position.copy(dir).multiplyScalar(1600);
+    }
+    if (world.sun) {
+      world.sun.material.color.setHex(p.sunHex);
+      world.sun.position.copy(dir).multiplyScalar(2800);
+    }
+    if (world.sky) {
+      world.sky.material.map = global.SW.textures.sky(name);
+      world.sky.material.needsUpdate = true;
+    }
+    if (world.oceanMat) {
+      var u = world.oceanMat.uniforms;
+      u.sunDir.value.copy(dir);
+      var sea = new THREE.Color(p.sea);
+      u.deep.value.set(sea.r * 0.25, sea.g * 0.55, sea.b * 0.9);
+      u.shal.value.set(Math.min(1, sea.r * 1.4), Math.min(1, sea.g * 1.3), Math.min(1, sea.b * 1.2));
+      u.sunCol.value.set(p.glint[0], p.glint[1], p.glint[2]);
+    }
   }
   applyPreset(presetName);
 
@@ -178,6 +204,7 @@
   }
   function endRun(reason) {
     screen = 'debrief';
+    helpOpen = false; hideMenu(); // a help card must never cover the debrief
     audio.setEngine(0, false);
     var st = missions.state;
     st.score += Math.round(flight.skimTime) * 25;
@@ -234,7 +261,7 @@
       camMode = 1;
       flight.pos.set(0, 12, 1200); flight.heading = 0; flight.pitch = 0.02; flight.roll = 0.08; flight.speed = 84;
       missions.state.message = ''; missions.state.messageT = 0;
-      flight.skimTime = 12;
+      flight.skimTime = 12; flight.skimming = true;
       updateCamera(1);
     } else if (name === 'debrief') {
       missions.state.score = 2870; missions.state.ringsHit = 9; missions.state.bestChain = 4;
@@ -283,6 +310,9 @@
       particles.burst(flight.pos.x, flight.pos.y, flight.pos.z, 40, [1, 0.5, 0.2], 30);
       audio.hit(); endRun('crash');
     }
+    // endRun() (complete / time / crash) leaves 'playing': never fall
+    // through to the engine sound and play HUD — render the debrief instead.
+    if (screen !== 'playing') { renderer.render(scene, camera); hud.drawDebrief(flight, missions, missions.state.mode, medal); return; }
     // Contrail puffs behind the aircraft (seeded, so replays match).
     if (rng() < 0.5) {
       var back = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
