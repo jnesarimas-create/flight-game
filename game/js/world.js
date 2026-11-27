@@ -52,10 +52,17 @@
     var terrain = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
     scene.add(terrain);
     // Ocean: big plane with a small vertex shader for rolling swell.
+    // deep/shal/sunCol are uniforms so atmosphere presets can re-tint it.
     var oceanMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, sunDir: { value: new THREE.Vector3(0.55, 0.62, 0.35).normalize() } },
+      uniforms: {
+        time: { value: 0 },
+        sunDir: { value: new THREE.Vector3(0.55, 0.62, 0.35).normalize() },
+        deep: { value: new THREE.Vector3(0.04, 0.20, 0.32) },
+        shal: { value: new THREE.Vector3(0.13, 0.45, 0.55) },
+        sunCol: { value: new THREE.Vector3(1.0, 0.72, 0.38) }
+      },
       vertexShader: 'uniform float time; varying vec3 vP; varying vec3 vN;\nvoid main(){ vec3 p = position;\n p.y += sin(p.x*0.02+time*0.9)*1.1 + cos(p.z*0.017+time*0.7)*1.1;\n vP = p; vN = normal;\n gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0); }',
-      fragmentShader: 'uniform vec3 sunDir; varying vec3 vP; varying vec3 vN;\nvoid main(){\n vec3 deep = vec3(0.04,0.20,0.32); vec3 shal = vec3(0.13,0.45,0.55);\n float n = sin(vP.x*0.006+vP.z*0.004)*0.5+0.5;\n float n2 = sin(vP.x*0.021-vP.z*0.017)*0.5+0.5;\n vec3 col = mix(deep, shal, 0.30 + 0.22*n + 0.08*n2);\n float glint = pow(max(dot(normalize(vec3(0.0,1.0,0.0)), sunDir),0.0), 6.0);\n float sunPath = exp(-abs(vP.x*0.0012)) * 0.5;\n col += vec3(1.0,0.72,0.38)*(glint*0.25 + sunPath*0.35);\n gl_FragColor = vec4(col, 0.96); }',
+      fragmentShader: 'uniform vec3 sunDir; uniform vec3 deep; uniform vec3 shal; uniform vec3 sunCol; varying vec3 vP; varying vec3 vN;\nvoid main(){\n vec3 col = mix(deep, shal, 0.30 + 0.22*(sin(vP.x*0.006+vP.z*0.004)*0.5+0.5) + 0.08*(sin(vP.x*0.021-vP.z*0.017)*0.5+0.5));\n float glint = pow(max(dot(normalize(vec3(0.0,1.0,0.0)), sunDir),0.0), 6.0);\n float sunPath = exp(-abs(vP.x*0.0012)) * 0.5;\n col += sunCol*(glint*0.25 + sunPath*0.35);\n gl_FragColor = vec4(col, 0.96); }',
       transparent: true
     });
     var ocean = new THREE.Mesh(new THREE.PlaneGeometry(S * 1.6, S * 1.6, 48, 48), oceanMat);
@@ -124,6 +131,7 @@
     return {
       heightAt: heightAt, arches: arches, lights: lights, smoke: smoke, clouds: clouds,
       oceanMat: oceanMat, lava: lava, islands: islands,
+      sky: sky, sun: sun, hemi: hemi, dirL: dirL, // exposed so presets can re-light the scene
       update: function (t, dt) {
         oceanMat.uniforms.time.value = t;
         for (var i = 0; i < clouds.length; i++) { clouds[i].position.x += dt * 3; if (clouds[i].position.x > 2000) clouds[i].position.x = -2000; }
