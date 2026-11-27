@@ -13,7 +13,8 @@
       heading: 0, pitch: 0, roll: 0,
       speed: CFG.CRUISE_SPEED, throttle: 0.7,
       boost: 1, boostMax: 1, // boost energy 0..1
-      stall: false, skimTime: 0, peakG: 1, maxSpeed: 0,
+      stall: false, skimTime: 0, peakG: 1, g: 1, maxSpeed: 0,
+      distance: 0, skimming: false, // cumulative metres flown; true while skimming
       wind: new THREE.Vector3(2.5, 0, -1.5),
       // Thermals: seeded columns of rising air.
       thermals: (function () {
@@ -55,6 +56,7 @@
     // Forward direction from heading/pitch.
     var dir = new THREE.Vector3(-Math.sin(f.heading) * Math.cos(f.pitch), Math.sin(f.pitch), -Math.cos(f.heading) * Math.cos(f.pitch));
     f.pos.addScaledVector(dir, f.speed * dt);
+    f.distance += f.speed * dt;
     f.pos.y += climb * dt * 0.55;
     f.pos.addScaledVector(f.wind, dt);
     // Bounds: soft ceiling, soft world edge (turn back), sea floor.
@@ -62,12 +64,16 @@
     var edge = CFG.WORLD_SIZE / 2;
     if (Math.abs(f.pos.x) > edge || Math.abs(f.pos.z) > edge) { f.heading += Math.PI * dt * 0.6; }
     var ground = groundAt ? groundAt(f.pos.x, f.pos.z) : 0;
-    var skimming = f.pos.y < CFG.SKIM_ALT + 2 && f.pos.y > 0.5;
+    // Water skim: at most SKIM_ALT (12 m) above the sea, and actually over
+    // water — ground below ~2 m means open sea, not a beach or island.
+    var skimming = f.pos.y <= CFG.SKIM_ALT && f.pos.y > 0.5 && ground < 2;
+    f.skimming = skimming;
     if (skimming) f.skimTime += dt;
     if (f.pos.y < ground + 2.5) { f.pos.y = ground + 2.5; return 'terrain'; }
     if (f.pos.y < 1.2) { f.pos.y = 1.2; return 'water'; }
     f.maxSpeed = Math.max(f.maxSpeed, f.speed);
     var g = 1 + Math.abs(f.roll) * 0.9 + (boosting ? 0.4 : 0);
+    f.g = g; // live G for the HUD meter
     f.peakG = Math.max(f.peakG, g);
     return skimming ? 'skim' : null;
   }
