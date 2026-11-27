@@ -44,6 +44,7 @@
       setEngine: function (speed, boosting) {
         if (!ctx || muted) return;
         try {
+          if (speed <= 0) { engineGain.gain.value = 0; windGain.gain.value = 0; return; }
           engineOsc.frequency.value = 42 + speed * 0.9 + (boosting ? 26 : 0);
           engineGain.gain.value = 0.05 + Math.min(0.09, speed / 1400);
           windGain.gain.value = Math.min(0.12, speed / 1100);
