@@ -13,10 +13,11 @@ turbo-glider over a golden-hour volcanic archipelago at sunset.
 - **Archipelago Slalom** (1) — thread 12 beacon rings through sea arches and
   around islands; ring chains multiply the score, skimming the ocean within
   12 m pays a bonus, thermals lift you.
-- **Lighthouse Supply Drop** (2) — drop crates on 5 coastal targets with a
+- **Lighthouse Supply Drop** (2) — drop crates on 5 island targets with a
   ballistic arc; scored by accuracy.
 - **Free Flight** (3) — explore with atmosphere presets
-  (`?preset=golden|monsoon|starlit`).
+  (`?preset=golden|monsoon|starlit`); each preset re-lights the whole
+  scene — sky gradient, sun, lighting, fog and ocean tint.
 
 ## Play
 
@@ -37,8 +38,8 @@ textures and Web Audio synthesis, everything else our own code.
   run, it never restarts one), **1/2/3** mission (restarts into the
   chosen mission)
 
-HUD: airspeed, altitude, heading compass, artificial horizon, G-meter,
-afterburner gauge, mission panel, next-ring distance. End of every run: a
+HUD: airspeed, altitude, heading compass, artificial horizon, live G-meter
+(peak G on the debrief card), afterburner gauge, mission panel, next-ring distance. End of every run: a
 Flight Debrief Card with score, medal, accuracy, peak G, max airspeed and
 skim time.
 
