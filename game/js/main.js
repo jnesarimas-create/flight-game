@@ -46,8 +46,10 @@
 
   var screen = 'title';
   var camMode = 0; // 0 chase, 1 cockpit, 2 wingtip
+  var helpOpen = false;
   var keys = {};
   var mouse = { x: 0, y: 0, active: false, down: false };
+  var rng = global.SW.mulberry32(seed);
   var time = 0, last = performance.now(), accumulator = 0;
   var STEP = 1 / 60, MAX_FRAME = 0.25;
   var titleAngle = 0;
@@ -58,6 +60,7 @@
   function announce(m) { statusEl.textContent = m; }
 
   function applyPreset(name) {
+    if (!scene.fog) return;
     var p = CFG.PRESETS[name];
     scene.fog.color.setHex(p.fog);
     scene.fog.near = 900; scene.fog.far = 4800;
@@ -71,16 +74,30 @@
     if (e.key === ' ') keys['space'] = true;
     if (e.key.toLowerCase() === 'c') camMode = (camMode + 1) % 3;
     if (e.key.toLowerCase() === 'm') { var m = audio.toggleMute(); announce(m ? 'Muted.' : 'Sound on.'); }
-    if (e.key.toLowerCase() === 'h') showMenu(true);
-    if (e.key.toLowerCase() === 'p' || e.key === 'Escape') togglePause();
-    if (e.key.toLowerCase() === 'r' || e.key === 'Enter') {
-      if (screen === 'debrief' || screen === 'paused' || screen === 'title') startGame(missions.state.mode);
+    if (e.key.toLowerCase() === 'h') {
+      // Toggleable help overlay; never traps the title menu (title already lists the controls).
+      if (screen === 'title') return;
+      helpOpen = !helpOpen;
+      if (helpOpen) showMenu(true); else hideMenu();
+      return;
     }
-    if (e.key === '1') { missions.setMode('slalom', flight); if (screen === 'title') showMenu(); }
-    if (e.key === '2') { missions.setMode('drop', flight); if (screen === 'title') showMenu(); }
-    if (e.key === '3') { missions.setMode('free', flight); if (screen === 'title') showMenu(); }
+    if (e.key.toLowerCase() === 'p' || e.key === 'Escape') togglePause();
+    if (e.key.toLowerCase() === 'r') {
+      // R restarts a run in any flight state.
+      if (screen === 'playing' || screen === 'paused' || screen === 'debrief') startGame(missions.state.mode);
+    }
+    if (e.key === 'Enter') {
+      // Enter only starts / resumes — it never restarts a paused run.
+      if (screen === 'title' || screen === 'debrief') startGame(missions.state.mode);
+      else if (screen === 'paused') togglePause();
+    }
+    if (e.key === '1') pickMission('slalom');
+    if (e.key === '2') pickMission('drop');
+    if (e.key === '3') pickMission('free');
   });
   window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; if (e.key === ' ') keys['space'] = false; });
+  // Losing the window must never leave a key (or the mouse button) stuck down.
+  window.addEventListener('blur', function () { keys = {}; mouse.down = false; mouse.active = false; });
   canvas.addEventListener('pointermove', function (e) {
     mouse.x = (e.clientX / window.innerWidth - 0.5) * 2;
     mouse.y = (e.clientY / window.innerHeight - 0.5) * 2;
@@ -90,7 +107,8 @@
     mouse.down = true; audio.unlock();
     if (screen === 'title') startGame(missions.state.mode);
     else if (screen === 'debrief') startGame(missions.state.mode);
-    else if (screen === 'playing' && missions.state.mode === 'drop') missions.dropCrate(scene, flight);
+    // No click-to-drop: a drop click would also pull up and skip the drop sound.
+    // Space is the single crate-drop trigger (audio-synced in the main loop).
   });
   window.addEventListener('pointerup', function () { mouse.down = false; });
 
@@ -102,11 +120,18 @@
     if (keys['d'] || keys['arrowright']) roll += 1;
     if (keys['q']) yaw += 1;
     if (keys['e']) yaw -= 1;
+    // Keyboard flight keys deactivate the mouse yoke — it must never latch on
+    // after the player switches back to the keyboard.
+    if (keys['w'] || keys['s'] || keys['a'] || keys['d'] || keys['q'] || keys['e'] ||
+        keys['arrowup'] || keys['arrowdown'] || keys['arrowleft'] || keys['arrowright']) mouse.active = false;
     // Mouse yoke: moving the mouse steers gently; holding the button pulls up.
-    if (mouse.active && !mouse.down) { roll += mouse.x * 0.7; pitch -= mouse.y * 0.5; }
+    // ~0.08 centre deadzone so a resting mouse does not drift the aircraft.
+    var mx = Math.abs(mouse.x) < 0.08 ? 0 : mouse.x;
+    var my = Math.abs(mouse.y) < 0.08 ? 0 : mouse.y;
+    if (mouse.active && !mouse.down) { roll += mx * 0.7; pitch -= my * 0.5; }
     if (mouse.down) pitch += 0.6;
     var throttle = 0.7;
-    if (keys['w'] && keys['shift']) throttle = 1;
+    if ((keys['w'] || keys['arrowup']) && keys['shift']) throttle = 1;
     return {
       pitch: pitch, roll: roll, yaw: yaw, throttle: throttle,
       boost: !!(keys['shift']), brake: !!keys['space'] && missions.state.mode !== 'drop',
@@ -116,28 +141,44 @@
 
   // ---- Screens / menu ----
   function showMenu(help) {
+    if (help) {
+      menuEl.innerHTML = '<div class="card"><h1>CONTROLS</h1><h2>Solstice Wing — how to fly</h2>' +
+        '<p class="keys">W / ↑ pitch up &nbsp;•&nbsp; S / ↓ pitch down &nbsp;•&nbsp; A / ← bank left &nbsp;•&nbsp; D / → bank right<br>' +
+        'Q / E rudder &nbsp;•&nbsp; Shift afterburner &nbsp;•&nbsp; Space airbrake / drop crate<br>' +
+        'Mouse yoke — move to steer, hold to pull up &nbsp;•&nbsp; C camera &nbsp;•&nbsp; P pause<br>' +
+        'R restart &nbsp;•&nbsp; M mute &nbsp;•&nbsp; H help &nbsp;•&nbsp; 1 / 2 / 3 mission</p>' +
+        '<p class="cta">PRESS H TO CLOSE</p></div>';
+      return;
+    }
     var st = missions.state;
     menuEl.innerHTML = '<div class="card"><h1>SOLSTICE WING</h1><h2>Golden Hour over the Volcanic Archipelago</h2>' +
       '<p>Pilot the SW-04 <b>Albatross</b> twin-boom glider. Thread 12 beacon rings through sea arches, ' +
       'skim the ocean for bonus, ride thermals — or drop supplies to the lighthouses.</p>' +
       '<p class="keys">W/S pitch &nbsp;•&nbsp; A/D bank &nbsp;•&nbsp; Q/E rudder &nbsp;•&nbsp; Shift afterburner &nbsp;•&nbsp; Space airbrake / drop crate<br>' +
-      'C camera &nbsp;•&nbsp; mouse yoke &nbsp;•&nbsp; P pause &nbsp;•&nbsp; R restart &nbsp;•&nbsp; M mute &nbsp;•&nbsp; 1/2/3 mission</p>' +
+      'C camera &nbsp;•&nbsp; mouse yoke &nbsp;•&nbsp; P pause &nbsp;•&nbsp; R restart &nbsp;•&nbsp; M mute &nbsp;•&nbsp; H controls &nbsp;•&nbsp; 1/2/3 mission</p>' +
       '<p>Mission: <b>' + (st.mode === 'slalom' ? 'Archipelago Slalom' : st.mode === 'drop' ? 'Lighthouse Supply Drop' : 'Free Flight') + '</b> &nbsp;•&nbsp; Best score ' + best + '</p>' +
       '<p class="cta">CLICK OR PRESS ENTER TO FLY</p></div>';
   }
   function hideMenu() { menuEl.innerHTML = ''; }
+  function pickMission(m) {
+    // 1/2/3 cleanly restart into the chosen mission (never reset state in place).
+    if (screen === 'title') { missions.setMode(m, flight); showMenu(); }
+    else startGame(m);
+  }
   function startGame(m) {
+    helpOpen = false;
     missions.setMode(m || missions.state.mode, flight);
     hideMenu(); screen = 'playing'; accumulator = 0;
     audio.unlock(); audio.setEngine(flight.speed, false);
     announce('Flying. ' + (missions.state.mode === 'slalom' ? 'Fly through the green ring.' : missions.state.mode === 'drop' ? 'Drop crates on the green targets.' : 'Free flight.'));
   }
   function togglePause() {
-    if (screen === 'playing') { screen = 'paused'; announce('Paused.'); }
-    else if (screen === 'paused') { screen = 'playing'; announce('Flying.'); }
+    if (screen === 'playing') { screen = 'paused'; audio.setEngine(0, false); announce('Paused.'); }
+    else if (screen === 'paused') { helpOpen = false; hideMenu(); screen = 'playing'; announce('Flying.'); }
   }
   function endRun(reason) {
     screen = 'debrief';
+    audio.setEngine(0, false);
     var st = missions.state;
     st.score += Math.round(flight.skimTime) * 25;
     var frac = reason === 'complete' ? 1 : (missions.state.mode === 'slalom' ? st.ringsHit / 12 : missions.state.mode === 'drop' ? st.dropsHit / 5 : 0.5);
@@ -150,7 +191,6 @@
   function updateCamera(dt) {
     var f = flight;
     var back = new THREE.Vector3(Math.sin(f.heading), 0, Math.cos(f.heading));
-    var up = new THREE.Vector3(0, 1, 0);
     if (camMode !== 1) plane.prop.visible = true;
     if (camMode !== 1) { plane.wing.visible = true; plane.tail.visible = true; }
     if (camMode === 0) {
@@ -172,7 +212,6 @@
     }
   }
   function titleCamera(dt) {
-    titleAngle += dt * 0.08;
     var cx = Math.sin(titleAngle) * 320, cz = Math.cos(titleAngle) * 320;
     camera.position.set(cx, 150 + Math.sin(titleAngle * 0.7) * 30, cz + 300);
     camera.lookAt(0, 90, 200);
@@ -183,8 +222,8 @@
     missions.setMode(name === 'debrief' ? 'slalom' : 'slalom', flight);
     if (name === 'cover') {
       flight.pos.set(-180, 135, 420); flight.heading = Math.PI * 0.86; flight.pitch = 0.05; flight.roll = -0.12; flight.speed = 78;
-      missions.state.ringIndex = 1; missions.state.ringsHit = 1; missions.state.score = 740; missions.state.chain = 3;
-      missions.state.message = 'RING 1 / 12  +250  (chain x3)'; missions.state.messageT = 99;
+      missions.state.ringIndex = 3; missions.state.ringsHit = 3; missions.state.score = 1750; missions.state.chain = 4;
+      missions.state.message = 'RING 3 / 12  +750  (chain x4)'; missions.state.messageT = 99;
       camera.position.set(-180 + Math.sin(flight.heading) * 27, 146, 420 + Math.cos(flight.heading) * 27);
       camera.lookAt(flight.pos.x - Math.sin(flight.heading) * 30, 137, flight.pos.z - Math.cos(flight.heading) * 30);
     } else if (name === 'title') {
@@ -224,18 +263,17 @@
       renderer.render(scene, camera);
       return;
     }
-    if (screen === 'paused') { hud.draw(flight, missions, missions.state.mode, time, 'paused'); return; }
-    if (screen === 'debrief') { hud.drawDebrief(flight, missions, missions.state.mode, medal); return; }
+    if (screen === 'paused') { renderer.render(scene, camera); hud.draw(flight, missions, missions.state.mode, time, 'paused', camMode); return; }
+    if (screen === 'debrief') { renderer.render(scene, camera); hud.drawDebrief(flight, missions, missions.state.mode, medal); return; }
     // playing
     accumulator += dt;
     var guard = 0, crash = null;
     while (accumulator >= STEP && guard < 8) {
       var input = readInput();
-      if (keys['space'] && missions.state.mode === 'drop' && !frame._dropLatch) { missions.dropCrate(scene, flight); audio.drop(); frame._dropLatch = true; }
+      if (keys['space'] && missions.state.mode === 'drop' && !frame._dropLatch) { if (missions.dropCrate(scene, flight)) audio.drop(); frame._dropLatch = true; }
       if (!keys['space']) frame._dropLatch = false;
       var ev = global.SW.physics.stepFlight(flight, input, STEP, world.heightAt);
       if (ev === 'terrain' || ev === 'water') { crash = ev; }
-      else if (ev === 'skim') { missions.state.score += 0; }
       var res = missions.update(STEP, flight, fx);
       if (res === 'complete' || res === 'time') { endRun(res); break; }
       accumulator -= STEP; guard += 1;
@@ -245,8 +283,8 @@
       particles.burst(flight.pos.x, flight.pos.y, flight.pos.z, 40, [1, 0.5, 0.2], 30);
       audio.hit(); endRun('crash');
     }
-    // Contrail puffs behind the aircraft.
-    if (Math.random() < 0.5) {
+    // Contrail puffs behind the aircraft (seeded, so replays match).
+    if (rng() < 0.5) {
       var back = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
       particles.spawn(flight.pos.x + back.x * 8, flight.pos.y, flight.pos.z + back.z * 8, 0, 0.4, 0, 1.1, 1, 0.95, 0.85);
     }
