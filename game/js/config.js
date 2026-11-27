@@ -34,9 +34,12 @@
       lava: 0xff5a1f, aircraft: 0xf2ead8, accent: 0xff8c42
     },
     PRESETS: {
-      golden: { sun: [0.55, 0.62, 0.35], fog: 0xdd7a4a, amb: 0.75, sunI: 1.35, sea: 0x1a5a7a },
-      monsoon: { sun: [0.15, 0.35, 0.9], fog: 0x5a6a7a, amb: 0.5, sunI: 0.7, sea: 0x14384a },
-      starlit: { sun: [0.9, 0.2, 0.55], fog: 0x1a1440, amb: 0.35, sunI: 0.45, sea: 0x0e2440 }
+      // sun = sun direction, fog = fog colour, amb/sunI = light levels,
+      // sea = ocean tint, glint = sun-path colour on the water,
+      // sunHex/dirHex = sun disc and directional light colours.
+      golden: { sun: [0.55, 0.62, 0.35], fog: 0xdd7a4a, amb: 0.75, sunI: 1.35, sea: 0x1a5a7a, glint: [1.0, 0.72, 0.38], sunHex: 0xffe9a8, dirHex: 0xffc27a },
+      monsoon: { sun: [0.15, 0.35, 0.9], fog: 0x5a6a7a, amb: 0.5, sunI: 0.7, sea: 0x14384a, glint: [0.7, 0.78, 0.85], sunHex: 0xdfe8ee, dirHex: 0x9ab0c0 },
+      starlit: { sun: [0.9, 0.2, 0.55], fog: 0x1a1440, amb: 0.35, sunI: 0.45, sea: 0x0e2440, glint: [0.55, 0.65, 1.0], sunHex: 0xfff6d8, dirHex: 0x8a90c0 }
     }
   };
   // Seeded RNG (mulberry32) — deterministic worlds from ?seed=N.
