@@ -9,10 +9,16 @@
     var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   }
   function skyTexture(preset) {
+    // Each atmosphere preset repaints the whole sky gradient.
+    var stops = {
+      golden: [[0, '#241640'], [0.42, '#8a3a4a'], [0.62, '#e86a2e'], [0.78, '#ffb347'], [1, '#ffe9a8']],
+      monsoon: [[0, '#10161f'], [0.42, '#2e3a4a'], [0.62, '#4a5a6a'], [0.78, '#7a8a9a'], [1, '#b8c4cc']],
+      starlit: [[0, '#04040f'], [0.42, '#0e1030'], [0.62, '#1a1440'], [0.78, '#3a2a6a'], [1, '#6a4a8a']]
+    }[preset] || null;
+    if (!stops) stops = [[0, '#241640'], [0.42, '#8a3a4a'], [0.62, '#e86a2e'], [0.78, '#ffb347'], [1, '#ffe9a8']];
     return canvasTex(16, 512, function (g, w, h) {
       var gr = g.createLinearGradient(0, 0, 0, h);
-      gr.addColorStop(0, '#241640'); gr.addColorStop(0.42, '#8a3a4a');
-      gr.addColorStop(0.62, '#e86a2e'); gr.addColorStop(0.78, '#ffb347'); gr.addColorStop(1, '#ffe9a8');
+      stops.forEach(function (s) { gr.addColorStop(s[0], s[1]); });
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
     });
   }
