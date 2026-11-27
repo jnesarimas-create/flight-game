@@ -26,10 +26,16 @@ fonts or libraries — vendored Three.js r128 under `game/vendor/`, procedural
 textures and Web Audio synthesis, everything else our own code.
 
 - **W/S** pitch, **A/D** bank, **Q/E** rudder, **Shift** afterburner,
-  **Space** airbrake (or drop a crate in Supply Drop)
-- **Mouse yoke** — move the mouse to steer, hold to pull up
-- **C** camera (chase / cockpit / wingtip), **P** pause, **R** restart,
-  **M** mute, **H** controls, **1/2/3** mission
+  **Space** airbrake (or drop a crate in Supply Drop — Space is the only
+  drop trigger; clicking never drops, so a click can't pull up and skip the
+  drop sound)
+- **Mouse yoke** — move the mouse to steer, hold to pull up (any keyboard
+  flight key switches the yoke off, with a small centre deadzone)
+- **C** camera (chase / cockpit / wingtip), **P** pause, **R** restart
+  (works while playing, paused, or on the debrief card), **M** mute,
+  **H** controls (toggle — press H again to close; Enter resumes a paused
+  run, it never restarts one), **1/2/3** mission (restarts into the
+  chosen mission)
 
 HUD: airspeed, altitude, heading compass, artificial horizon, G-meter,
 afterburner gauge, mission panel, next-ring distance. End of every run: a
